@@ -2,7 +2,7 @@
 
 > AI 在本项目找东西的**第一站**。先看这里，定位到对应索引文件，再 Read 源码确认细节。
 >
-> cutils 是纯工具库（无业务页面 / 路由 / 状态管理），索引按 lib/ 领域目录组织。Flutter 专项清单见项目根 `checklist.md`。
+> cutils 是纯工具库 + 可选日志查看器 UI（默认关闭、显式 attach 启用；无业务页面 / 路由 / 状态管理），索引按 lib/ 领域目录组织。Flutter 专项清单见项目根 `checklist.md`。
 
 ## 想找什么 → 去哪查
 
@@ -22,11 +22,13 @@
 | 文本测量 / 图片 | 本表 | `lib/ui/`（calculate_utils / image_utils） |
 | 事件总线 | 本表 | `lib/event/event_bus_util.dart` |
 | 随机 / UUID | 本表 | `lib/identifier/` |
-| 日志（薄封装 / 完整子系统） | 本表 | `lib/log/` vs `lib/log_collector/`（README 在模块内） |
+| 日志（薄封装 / 完整子系统） | 本表 | `lib/log/` vs `lib/log_collector/`（README 在模块内）——后者含可选日志查看器（悬浮球+面板，`view/` 子目录） |
 | 顶层 barrel | 本表 | `lib/cutils.dart` |
 
 | 其他 | 查这个索引 |
 |---|---|
+| 日志查看器（悬浮球+面板）设计方案（2026-10-27，状态见文档头） | [docs/superpowers/specs/2026-10-27-log-viewer-design.md](../../docs/superpowers/specs/2026-10-27-log-viewer-design.md) |
+| SDD 执行耗时分析与三档执行方式（2026-10-28，分档策略待裁决） | [docs/分析-2026-10-28-SDD耗时与优化.md](../../docs/分析-2026-10-28-SDD耗时与优化.md) |
 | 平台坑（支持矩阵 / 坑卡检索） | [platform-pitfalls.md](platform-pitfalls.md) |
 | 项目特有代码模式 | [patterns.md](patterns.md) |
 | 同行 / 领域参考系 | [reference-map.md](reference-map.md) |
