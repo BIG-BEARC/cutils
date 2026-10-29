@@ -2,6 +2,26 @@
 
 本文件记录 `cutils` 的发布变更。
 
+## 0.5.0 — 日志查看器（悬浮球 + 面板）
+
+* feat: 日志查看器（悬浮球 + 面板）——新增 view/ 系列与 RouteLogObserver，
+  经 log_collector_export.dart 进入顶层 barrel 导出面（新增公开符号：
+  attachViewer / LogViewerController / loadViewerLogs / ViewerBridgeOutput /
+  LogViewerPanel / LogViewerPanelState / LogViewerEntryTile / LogViewerTheme /
+  RouteLogObserver）
+* feat: LogCollectorHelper.network() 统一网络打点（statusCode 推导级别、extra 恒六键）
+* feat: LogSource 枚举新增 route 值（不调用新 API 的下游零感知）
+* feat: **`FileLogOutput` 占位类实装**（原构造抛 `UnimplementedError`，现为
+  可用文件输出器；签名不变：`filePath` / `maxFileSize` / `maxFileCount`）——
+  逐行追加写入（`entry.toString()` 文本行，非按行解析格式）、惰性打开
+  IOSink（父目录自动递归创建）、内存字节跟踪、超 `maxFileSize` 轮转归档
+  （`_yyyy-MM-dd_HHMMss` 时间戳后缀、无扩展名路径不拼悬空点）、超
+  `maxFileCount` 按 `基名_` 前缀精确删最旧、dispose 防御、错误经
+  `developer.log` 上报（不走 debugPrint，避免与默认 DebugPrintInterceptor
+  回环）。两点注意：**web 平台整个 `log_output.dart`（含
+  ConsoleLogOutput / BatchLogOutput）因 `dart:io` 不可编译**；**无周期
+  flush**（仅轮转与 dispose 刷盘，进程异常终止可能丢尾部缓冲日志）。
+
 ## 0.4.0 — 吸收 saas_pos 六件能力（版本比较 / 局域网 IPv4 / 脱敏族 / 营业日 / SP 自愈 / SHA·HMAC）
 
 自 saas_pos_smart_edition（收银端）按「能力吸收、重写」落地六件（非文件拷贝：
