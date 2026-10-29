@@ -2,9 +2,14 @@ import 'dart:developer' as developer;
 
 // Dart imports:
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 // Flutter imports:
 import 'package:flutter/foundation.dart';
+
+// Package imports:
+import 'package:path/path.dart' as path;
 
 import 'log_entry.dart';
 
@@ -82,40 +87,187 @@ class ConsoleLogOutput extends LogOutput {
   }
 }
 
-/// 文件输出器（尚未实现——占位类）
+/// 文件输出器：将日志逐行追加写入指定文件，超限自动轮转归档。
 ///
-/// ⚠️ 当前为 TODO 占位类，直接构造会抛出 [UnimplementedError]，避免被当作
-/// 空操作（no-op）静默使用导致日志丢失。后续实现完成后移除此抛出。
+/// 行为对齐 [LogStorage] 的文件面：
+/// - **惰性打开**持久化 [IOSink]（首条 output 时才打开；父目录不存在时
+///   递归创建）；初始字节数取磁盘已有大小，续写不清空。
+/// - **内存跟踪**已写字节数（`utf8.encode` 长度累加），不逐行查磁盘。
+/// - 超过 [maxFileSize] 时轮转：flush + close 旧流 → 当前文件重命名为
+///   同目录归档文件（文件名加 `_yyyy-MM-dd_HHMMss` 时间戳后缀，无扩展名
+///   路径不拼悬空点）→ 删除超出 [maxFileCount] 的最旧归档 → 重开新文件。
+/// - 删旧只匹配本文件基名的 `基名_` 前缀归档，同目录其它文件不受影响。
+/// - [dispose] 时 flush + close；dispose 后再 output 直接忽略。
+/// - **无周期 flush**（与 LogStorage 的定时 flush 不同）：仅在轮转与
+///   [dispose] 时刷盘，进程异常终止可能丢失尾部仍在 IOSink 缓冲的日志。
+///
+/// 写入行格式为 [LogEntry.toString]——含 error / stackTrace / extra 的条目
+/// 占多行，**非按行解析格式**（需机器解析请用 LogStorage 的 JSON 行）。
+/// 文件输出不是控制台输出（[isConsole] 为 false），不受
+/// `LogEntry.suppressConsole` 的条目级压制影响。
+///
+/// ⚠️ 本文件引入 `dart:io` 后，整个 `log_output.dart`（含
+/// [ConsoleLogOutput] / [BatchLogOutput]）在 web 平台不可编译。
 class FileLogOutput extends LogOutput {
-  /// 输出文件路径。
+  /// 输出文件路径（父目录不存在时自动递归创建）。
   final String filePath;
 
   /// 单文件最大字节数，超出则轮转。
   final int maxFileSize;
 
-  /// 保留的文件数量上限。
+  /// 保留的文件数量上限（活跃文件 + 归档合计）。
   final int maxFileCount;
+
+  /// 持久化写入流（惰性打开）。
+  IOSink? _fileSink;
+
+  /// 当前活跃文件。
+  File? _activeFile;
+
+  /// 活跃文件已写字节数（内存跟踪，轮转时归零）。
+  int _currentFileSize = 0;
+
+  /// dispose 后不再接受输出。
+  bool _disposed = false;
 
   FileLogOutput({
     required this.filePath,
     this.maxFileSize = 10 * 1024 * 1024, // 10MB
     this.maxFileCount = 10,
-  }) {
-    throw UnimplementedError(
-      'FileLogOutput 尚未实现，请勿直接实例化（当前为占位类，'
-      'output 为空操作会导致日志静默丢失）。',
-    );
-  }
+  });
 
   @override
   Future<void> output(LogEntry entry) async {
-    // TODO: 实现文件输出逻辑
-    // 需要考虑文件大小限制、文件轮转等
+    if (_disposed) {
+      return;
+    }
+    try {
+      await _ensureSink();
+
+      // 大小检查：基于内存跟踪的 [_currentFileSize]，不查磁盘。
+      if (_currentFileSize >= maxFileSize) {
+        await _rotate();
+      }
+
+      final sink = _fileSink;
+      if (sink == null) {
+        // 打开失败（如路径非法），错误已在 [_ensureSink] 内 debugPrint。
+        return;
+      }
+
+      final line = '${entry.toString()}\n';
+      sink.write(line);
+      _currentFileSize += utf8.encode(line).length;
+    } catch (e) {
+      // developer.log 而非 debugPrint：默认 DebugPrintInterceptor 会把
+      // debugPrint 捕获回 collector，失败路径用它会被再分发回本输出器，
+      // 形成 失败→日志→分发→失败 的回环（ConsoleLogOutput 同理避开）。
+      developer.log('FileLogOutput: output error: $e');
+    }
+  }
+
+  /// 惰性打开持久化 [IOSink]；父目录不存在时递归创建（对齐 LogStorage）。
+  ///
+  /// 打开失败（路径为目录 / 无权限等）时保持 sink 为 null，下一条日志
+  /// 会重试，不静默丢弃。
+  Future<void> _ensureSink() async {
+    if (_fileSink != null) {
+      return;
+    }
+    try {
+      final file = File(filePath);
+      final parent = file.parent;
+      if (!await parent.exists()) {
+        await parent.create(recursive: true);
+      }
+      // 初始大小取磁盘实际值，续写不清空（对齐 LogStorage）。
+      _currentFileSize = await file.exists() ? await file.length() : 0;
+      _activeFile = file;
+      _fileSink = file.openWrite(mode: FileMode.append);
+    } catch (e) {
+      developer.log('FileLogOutput: failed to open log file: $e');
+    }
+  }
+
+  /// 轮转：flush + close 旧流 → rename 归档 → 删超量归档 → 重开新文件。
+  Future<void> _rotate() async {
+    // 先置空再 flush/close：flush 抛错（磁盘满 / 权限丢失后 sink 已坏）
+    // 也不能把坏 sink 留在字段里——否则 _ensureSink 因非空短路，后续
+    // output 永远写进坏 sink 静默丢日志。坏 sink 直接丢弃，下条 output
+    // 经 [_ensureSink] 重开自愈。
+    final oldSink = _fileSink;
+    _fileSink = null;
+    if (oldSink != null) {
+      try {
+        await oldSink.flush();
+        await oldSink.close();
+      } catch (e) {
+        developer.log('FileLogOutput: failed to flush before rotation: $e');
+      }
+    }
+
+    final currentFile = _activeFile;
+    final dir = currentFile?.parent;
+    if (currentFile != null && dir != null && await currentFile.exists()) {
+      final stem = path.basenameWithoutExtension(currentFile.path);
+      final ext = path.extension(currentFile.path);
+      final archivePath =
+          path.join(dir.path, '${stem}_${_archiveSuffix(DateTime.now())}$ext');
+      try {
+        await currentFile.rename(archivePath);
+      } catch (e) {
+        // 归档失败不中断轮转：旧文件留在原地继续追加，待下次轮转再归档。
+        developer.log('FileLogOutput: failed to archive log: $e');
+      }
+      await _deleteOverflowArchives(dir, stem);
+    }
+
+    _activeFile = File(filePath);
+    _currentFileSize = 0;
+    _fileSink = _activeFile!.openWrite(mode: FileMode.append);
+  }
+
+  /// 删除超出 [maxFileCount] 的最旧归档——只匹配本基名的 `stem_` 前缀
+  /// 文件，同目录其它文件不受影响。
+  Future<void> _deleteOverflowArchives(Directory dir, String stem) async {
+    final archives = <File>[];
+    await for (final entity in dir.list()) {
+      if (entity is File && path.basename(entity.path).startsWith('${stem}_')) {
+        archives.add(entity);
+      }
+    }
+    if (archives.length >= maxFileCount) {
+      archives
+          .sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
+      final filesToDelete = archives.take(archives.length - maxFileCount + 1);
+      for (final file in filesToDelete) {
+        await file.delete();
+      }
+    }
+  }
+
+  /// 归档文件名的时间戳后缀（`yyyy-MM-dd_HHMMss`）。
+  String _archiveSuffix(DateTime date) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${date.year.toString().padLeft(4, '0')}'
+        '-${two(date.month)}-${two(date.day)}'
+        '_${two(date.hour)}${two(date.minute)}${two(date.second)}';
   }
 
   @override
   Future<void> dispose() async {
-    // TODO: 关闭文件流
+    _disposed = true;
+    final sink = _fileSink;
+    _fileSink = null;
+    _activeFile = null;
+    if (sink != null) {
+      try {
+        await sink.flush();
+        await sink.close();
+      } catch (e) {
+        developer.log('FileLogOutput: dispose error: $e');
+      }
+    }
   }
 }
 

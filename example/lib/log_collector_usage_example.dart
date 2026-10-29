@@ -32,15 +32,16 @@ Future<void> example2CustomConfig() async {
 
   // 创建输出器
   //
-  // ⚠️ FileLogOutput / NetworkLogOutput 尚未实现（占位类，构造即抛
-  // UnimplementedError），此处注释掉仅作签名演示，待后续版本实现。
+  // ⚠️ NetworkLogOutput 尚未实现（占位类，构造即抛 UnimplementedError）。
+  // FileLogOutput 逐行写文件，超限自动轮转归档；dart:io 使整个
+  // log_output.dart（含 ConsoleLogOutput/BatchLogOutput）web 不可用。
   final outputs = [
     ConsoleLogOutput(enableColor: false), // 生产环境不使用颜色
-    // FileLogOutput(
-    //   filePath: '/path/to/logs',
-    //   maxFileSize: 5 * 1024 * 1024, // 5MB
-    //   maxFileCount: 20,
-    // ),
+    FileLogOutput(
+      filePath: '/path/to/logs/app.log', // 文件路径（父目录自动创建）
+      maxFileSize: 5 * 1024 * 1024, // 5MB
+      maxFileCount: 20,
+    ),
   ];
 
   // 创建拦截器
