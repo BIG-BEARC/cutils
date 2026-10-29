@@ -29,3 +29,12 @@ export 'log_storage.dart';
 
 // 辅助类
 export 'log_collector_helper.dart';
+
+// 查看器
+export 'route_log_observer.dart';
+export 'view/log_viewer.dart';
+export 'view/log_viewer_data.dart';
+export 'view/log_viewer_panel.dart';
+export 'view/log_viewer_entry_tile.dart';
+export 'view/log_viewer_theme.dart';
+export 'view/viewer_bridge_output.dart';

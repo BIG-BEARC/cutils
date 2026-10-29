@@ -30,4 +30,15 @@ void main() {
     expect(CryptoUtils.encodeHmacSha1, isNotNull);
     expect(CryptoUtils.encodeHmacSha256, isNotNull);
   });
+
+  test('barrel 导出日志查看器（route/view 族锚）', () {
+    expect(RouteLogObserver, isNotNull);
+    expect(ViewerBridgeOutput, isNotNull);
+    expect(LogViewerController, isNotNull);
+    expect(attachViewer, isNotNull);
+    expect(loadViewerLogs, isNotNull);
+    expect(LogViewerPanel, isNotNull);
+    expect(LogViewerEntryTile, isNotNull);
+    expect(LogViewerTheme, isNotNull);
+  });
 }

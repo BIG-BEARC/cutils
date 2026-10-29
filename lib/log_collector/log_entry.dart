@@ -45,6 +45,9 @@ enum LogSource {
 
   /// 自定义日志（业务方手动收集）。
   custom, // 自定义日志
+
+  /// 路由日志（`RouteLogObserver` 路由打点）。
+  route, // 路由日志
 }
 
 /// 日志条目

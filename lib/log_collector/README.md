@@ -29,7 +29,7 @@ LogCollector (日志收集器)
 │   └── FileStorage (文件存储)
 └── LogOutput (输出器)
     ├── ConsoleLogOutput (控制台输出)
-    ├── FileLogOutput (文件输出，⚠️ 尚未实现——占位类，构造即抛异常)
+    ├── FileLogOutput (文件输出，超限自动轮转归档；⚠️ web 平台不可用)
     └── NetworkLogOutput (网络输出，⚠️ 尚未实现——占位类，构造即抛异常)
 ```
 
@@ -99,12 +99,20 @@ final config = LogCollectorConfig(
 
 // 创建输出器
 //
-// ⚠️ FileLogOutput / NetworkLogOutput 当前为占位类（尚未实现），
-// 直接构造会抛 UnimplementedError——请勿使用，待后续版本实现。
-// 当前可用的输出器：ConsoleLogOutput、BatchLogOutput（包装自定义输出器）。
+// ⚠️ NetworkLogOutput 当前为占位类（尚未实现），直接构造会抛
+// UnimplementedError——请勿使用，待后续版本实现。
+// FileLogOutput 将日志逐行写入文件，超 maxFileSize 自动轮转归档、超
+// maxFileCount 删最旧（行为对齐 LogStorage 文件面；无周期 flush，进程
+// 异常终止可能丢尾部缓冲日志）。注意：引入
+// dart:io 后整个 log_output.dart（含 ConsoleLogOutput/BatchLogOutput）
+// 在 web 平台不可用。
 final outputs = [
   ConsoleLogOutput(enableColor: true),
-  // FileLogOutput(filePath: '/path/to/logs'),        // 尚未实现，占位
+  FileLogOutput(
+    filePath: '/path/to/logs/app.log', // 父目录不存在时自动创建
+    maxFileSize: 10 * 1024 * 1024, // 10MB，超出轮转
+    maxFileCount: 10, // 活跃文件 + 归档合计上限
+  ),
   // BatchLogOutput(                                   // 批量输出，提高性能
   //   delegate: NetworkLogOutput(endpoint: 'https://api.example.com/logs'),
   //   batchSize: 100,
@@ -170,6 +178,7 @@ final prodConfig = LogCollectorConfig.production();
 - `LogSource.exception` - 异常日志
 - `LogSource.network` - 网络日志
 - `LogSource.custom` - 自定义日志
+- `LogSource.route` - 路由日志（`RouteLogObserver` 路由打点）
 
 ## 查询和导出日志
 
@@ -197,6 +206,94 @@ if (exportFile != null) {
 // 清空日志
 await collector.clearLogs();
 ```
+
+## 日志查看器
+
+可选的运行时日志查看器（悬浮球 + 全屏面板），**默认关闭**——宿主不调用
+`attachViewer` 即无球、无桥接输出器，运行时行为零变化；显式 attach 才启用。
+面板只读 + 导出（搜索 / 级别阈值 / 时间窗过滤，不提供清空入口）。相关符号
+（`attachViewer` / `LogViewerController` / `loadViewerLogs` / `ViewerBridgeOutput` /
+`LogViewerPanel` / `LogViewerEntryTile` / `LogViewerTheme` / `RouteLogObserver`）
+均经 `log_collector_export.dart` 统一导出。
+
+### 1. 最小接入（attachViewer）
+
+```dart
+import 'package:cutils/log_collector/log_collector_export.dart';
+
+final navigatorKey = GlobalKey<NavigatorState>();
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await LogCollectorHelper.quickInitialize();
+  runApp(MaterialApp(navigatorKey: navigatorKey /* ... */));
+  attachViewer(navigatorKey: navigatorKey);
+}
+```
+
+- **宿主必须配 `navigatorKey`**（挂到运行中的 Navigator，如
+  `MaterialApp.navigatorKey`）——悬浮球与面板路由都经它定位根 Navigator。
+- `runApp` 前后调用均可：首帧前调用安全，内部逐帧等根 Overlay 就绪后再挂球。
+- 卸载用 `LogViewerController.detach()`（移除球与桥接输出器，可再次 attach）。
+
+### 2. 网络打点契约（LogCollectorHelper.network）
+
+统一网络日志打点，供查看器按结构化字段过滤：
+
+```dart
+static Future<void> network({
+  required String method, // 请求方法
+  required String url, // 请求地址
+  int? statusCode, // 状态码（null = 请求失败）
+  int? durationMs, // 耗时毫秒
+  String? requestSummary, // 请求摘要
+  String? responseSummary, // 响应摘要
+  LogLevel? level, // 显式级别优先；缺省按 statusCode 推导
+  String tag = 'network',
+  Object? error,
+  StackTrace? stackTrace,
+});
+```
+
+`extra` 恒含六键（缺省参数以 null 值键保留）：
+
+| 键 | 类型 | 说明 |
+|------|------|------|
+| method | String | 请求方法 |
+| url | String | 请求地址 |
+| statusCode | int? | 状态码 |
+| durationMs | int? | 耗时毫秒 |
+| requestSummary | String? | 请求摘要 |
+| responseSummary | String? | 响应摘要 |
+
+未显式传 `level` 时按 `statusCode` 推导：
+
+| statusCode | 推导级别 |
+|------------|----------|
+| null（请求失败） | error |
+| >= 500 | error |
+| 400 - 499 | warning |
+| 其余 | info |
+
+### 3. 路由打点（RouteLogObserver）
+
+原生 Navigator 直接挂 `observers:`：
+
+```dart
+MaterialApp(
+  navigatorObservers: [RouteLogObserver()],
+  /* ... */
+)
+```
+
+push / pop / replace / remove 四类事件记为 `LogSource.route`
+（`tag: 'route'`、`level: info`）；查看器面板自身的路由事件不打点（自指忽略）。
+go_router / auto_route：机制兼容预期（NavigatorObserver 为 Flutter 原生接口）——未实测。
+
+### 4. 原生日志上报（协议位预留）
+
+native 侧日志（Android `Log.d` / iOS `NSLog` 等）自动采集——机制上 Dart 层
+拿不到；仅预留 EventChannel 上报协议位，本期不实现。
 
 ## 自定义拦截器
 

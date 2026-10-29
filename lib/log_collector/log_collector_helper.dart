@@ -142,4 +142,83 @@ class LogCollectorHelper {
       suppressConsole: suppressConsole,
     ));
   }
+
+  /// 收集网络请求日志（统一网络打点）
+  ///
+  /// 消息格式（钉死契约，供日志查看器等下游解析）：
+  /// - 有状态码：`METHOD url -> code`，有耗时段时追加 ` (Nms)`；
+  /// - 无状态码：`METHOD url -> FAILED`，有错误对象时追加
+  ///   ` (错误串超 120 字符时截断到 120)`。
+  ///
+  /// 级别：显式 [level] 优先；否则按 [statusCode] 推导
+  /// （null→error；>=500→error；400-499→warning；其余→info）。
+  ///
+  /// [extra] 恒含六键 `method / url / statusCode / durationMs /
+  /// requestSummary / responseSummary`（缺省参数以 null 值键保留），
+  /// 便于查看器按结构化字段过滤。
+  static Future<void> network({
+    required String method,
+    required String url,
+    int? statusCode,
+    int? durationMs,
+    String? requestSummary,
+    String? responseSummary,
+    LogLevel? level,
+    String tag = 'network',
+    Object? error,
+    StackTrace? stackTrace,
+  }) async {
+    await instance.collect(LogEntry(
+      level: level ?? _levelFromStatusCode(statusCode),
+      message: _networkMessage(method, url, statusCode, durationMs, error),
+      tag: tag,
+      source: LogSource.network,
+      error: error,
+      stackTrace: stackTrace,
+      extra: {
+        'method': method,
+        'url': url,
+        'statusCode': statusCode,
+        'durationMs': durationMs,
+        'requestSummary': requestSummary,
+        'responseSummary': responseSummary,
+      },
+      suppressConsole: false,
+    ));
+  }
+
+  /// 网络打点消息格式（见 [network] 的钉定契约）。
+  static String _networkMessage(
+    String method,
+    String url,
+    int? statusCode,
+    int? durationMs,
+    Object? error,
+  ) {
+    if (statusCode != null) {
+      // durationMs 为 null 时省略耗时段
+      return durationMs != null
+          ? '$method $url -> $statusCode (${durationMs}ms)'
+          : '$method $url -> $statusCode';
+    }
+    return error != null
+        ? '$method $url -> FAILED (${_truncate(error.toString(), 120)})'
+        : '$method $url -> FAILED';
+  }
+
+  /// 按状态码推导日志级别：null→error；>=500→error；400-499→warning；其余→info。
+  static LogLevel _levelFromStatusCode(int? statusCode) {
+    if (statusCode == null || statusCode >= 500) {
+      return LogLevel.error;
+    }
+    if (statusCode >= 400) {
+      return LogLevel.warning;
+    }
+    return LogLevel.info;
+  }
+
+  /// 超长字符串截断到 [maxLength] 字符（不超过则原样返回）。
+  static String _truncate(String s, int maxLength) {
+    return s.length > maxLength ? s.substring(0, maxLength) : s;
+  }
 }
