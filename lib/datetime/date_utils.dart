@@ -4,14 +4,28 @@ import 'data_formats.dart';
 /// * @Created at: 23-07-2025 16:58
 /// * @Email:
 /// * description
-/// 日期时间工具：格式化、星期 / 年内日序、闰年判定、今日 / 昨日 / 本周判定，
+/// 日期时间工具：格式化、时长精度拆解、按模式解析、上下午与生肖星座判定、
+/// 星期 / 年内日序、闰年判定、今日 / 昨日 / 本周判定，
 /// 以及按日 / 周 / 月 / 年的边界与步进计算。纯静态方法，无状态。
 class DateTimeUtils {
   DateTimeUtils._();
 
   /// get DateTime By DateStr.
   /// 将字符串时间转化为DateTime
-  static DateTime? getDateTime(String dateStr, {bool? isUtc}) {
+  ///
+  /// 不传 [format] 时按 ISO 串走 `tryParse`（既有行为）；传 [format] 则走
+  /// 模式解析（token 集与 [formatDate] 一致），失败返回 `null`。注意此处
+  /// [format] 是**输入模式**（描述待解析串长什么样），与 [formatDateStr]
+  /// 的同名参数（输出格式）语义相反。
+  ///
+  /// 模式解析口径（详见 [_parseByFormat]）：`yy` 锚定 `2000 + 值`；format
+  /// 未含的字段缺省 1970/1/1 0:0:0.0；字段越界（月 1-12、日不超当月天数、
+  /// 时 ≤23、分/秒 ≤59、毫秒 ≤999）返回 `null` 而非静默归一化；
+  /// [isUtc] 为 `true` 时按 UTC 日历字段直接构造（不做时区转换）。
+  static DateTime? getDateTime(String dateStr, {bool? isUtc, String? format}) {
+    if (format != null) {
+      return _parseByFormat(dateStr, format, isUtc: isUtc);
+    }
     DateTime? dateTime = DateTime.tryParse(dateStr);
     if (isUtc != null) {
       if (isUtc) {
@@ -31,9 +45,138 @@ class DateTimeUtils {
 
   /// get DateMilliseconds By DateStr.
   /// 将字符串时间转化为毫秒值
-  static int? getDateMsByTimeStr(String dateStr, {bool? isUtc}) {
-    final DateTime? dateTime = getDateTime(dateStr, isUtc: isUtc);
+  ///
+  /// 可选 [format] 语义与 [getDateTime] 一致（输入模式）：不传按 ISO 串
+  /// `tryParse`，传入则按模式解析；解析失败返回 `null`。
+  static int? getDateMsByTimeStr(String dateStr,
+      {bool? isUtc, String? format}) {
+    final DateTime? dateTime =
+        getDateTime(dateStr, isUtc: isUtc, format: format);
     return dateTime?.millisecondsSinceEpoch;
+  }
+
+  /// 按 [format] 模式解析 [input] 为 [DateTime]，失败返回 `null`。
+  ///
+  /// token 集与 [formatDate] 一致：`yyyy/yy/MM/M/dd/d/HH/H/mm/m/ss/s/SSS/S`，
+  /// 长 token 优先匹配；其余字符按字面量精确匹配（不等 → `null`）。数字
+  /// token 贪婪吃位：`yyyy`→4、`SSS/S`→3、其余（含单字母）→2；一位都吃
+  /// 不到 → `null`。`yy` 按世纪锚点解释为 `2000 + 值`。
+  ///
+  /// **显式范围校验**：月 1-12、日不超当月天数（闰年感知）、时 ≤23、
+  /// 分/秒 ≤59、毫秒 ≤999——Dart `DateTime` 构造器对越界字段会静默归一化
+  /// （如 `2020-13-40` 会变成 `2021-02-09`），这里必须先行拦截返回 `null`。
+  ///
+  /// format 未含的字段缺省 1970/1/1 0:0:0.0（对齐 SimpleDateFormat）；
+  /// 解析完后输入有残余或提前耗尽均返回 `null`。[isUtc] 为 `true` 时直接
+  /// 按 UTC 日历字段构造（不做 toUtc/toLocal 后转换）。
+  ///
+  /// 能力吸收自 blankj AndroidUtilCode TimeUtils 并按本库基线重写。
+  static DateTime? _parseByFormat(String input, String format, {bool? isUtc}) {
+    int year = 1970;
+    int month = 1;
+    int day = 1;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+    int millisecond = 0;
+    var pos = 0;
+
+    /// 从 [pos] 起贪婪吃至多 [maxWidth] 位数字；一位都吃不到返回 `null`。
+    int? readDigits(int maxWidth) {
+      final int start = pos;
+      int eaten = 0;
+      while (pos < input.length &&
+          eaten < maxWidth &&
+          input.codeUnitAt(pos) >= 0x30 &&
+          input.codeUnitAt(pos) <= 0x39) {
+        pos++;
+        eaten++;
+      }
+      return pos == start ? null : int.parse(input.substring(start, pos));
+    }
+
+    // 长 token 优先：yyyy 必须先于 yy，MM 等双字母必须先于单字母。
+    const tokenWidths = [
+      ('yyyy', 4),
+      ('SSS', 3),
+      ('yy', 2),
+      ('MM', 2),
+      ('dd', 2),
+      ('HH', 2),
+      ('mm', 2),
+      ('ss', 2),
+      ('M', 2),
+      ('d', 2),
+      ('H', 2),
+      ('m', 2),
+      ('s', 2),
+      ('S', 3),
+    ];
+
+    var i = 0;
+    while (i < format.length) {
+      String? token;
+      int maxWidth = 0;
+      for (final entry in tokenWidths) {
+        if (format.startsWith(entry.$1, i)) {
+          token = entry.$1;
+          maxWidth = entry.$2;
+          break;
+        }
+      }
+      if (token != null) {
+        final int? value = readDigits(maxWidth);
+        if (value == null) return null;
+        if (token == 'yy') {
+          year = 2000 + value;
+        } else {
+          switch (token[0]) {
+            case 'y':
+              year = value;
+              break;
+            case 'M':
+              month = value;
+              break;
+            case 'd':
+              day = value;
+              break;
+            case 'H':
+              hour = value;
+              break;
+            case 'm':
+              minute = value;
+              break;
+            case 's':
+              second = value;
+              break;
+            case 'S':
+              millisecond = value;
+              break;
+          }
+        }
+        i += token.length;
+      } else {
+        // 字面量：精确匹配单个字符（按 UTF-16 code unit，BMP 内等价字符比较）。
+        if (pos >= input.length ||
+            input.codeUnitAt(pos) != format.codeUnitAt(i)) {
+          return null;
+        }
+        pos++;
+        i++;
+      }
+    }
+    if (pos != input.length) return null;
+
+    if (month < 1 || month > 12) return null;
+    if (day < 1 || day > getDaysInMonth(year, month)) return null;
+    if (hour > 23 || minute > 59 || second > 59 || millisecond > 999) {
+      return null;
+    }
+
+    if (isUtc == true) {
+      return DateTime.utc(year, month, day, hour, minute, second, millisecond);
+    }
+    return DateTime(year, month, day, hour, minute, second, millisecond);
   }
 
   /// get Now Date Milliseconds.
@@ -138,6 +281,48 @@ class DateTimeUtils {
     return format;
   }
 
+  /// 将毫秒时长 [millis] 按天/时/分/秒/毫秒拆解为可读串。
+  ///
+  /// [precision] 为最多保留的单位级数（1=只到天，5=到毫秒），小于等于 0
+  /// 返回 `null`，超过 5 收敛到 5。[units] 自定义单位文案（默认
+  /// `['天','小时','分钟','秒','毫秒']`），长度必须为 5，否则抛
+  /// [ArgumentError]（配置错误优先于 precision 判断暴露）。
+  ///
+  /// 语义对齐 blankj `millis2FitTimeSpan`：`millis == 0` 返回 `'0' +` 最深
+  /// 单位；负数加 `-` 前缀；零值单位跳过（如 1 小时 5 秒不出现「0 分钟」）；
+  /// **millis 小于当前 precision 下最粗单位时返回空串**（如 500 毫秒在
+  /// `precision: 1` 下不足 1 天 → `''`，Java 原行为）。
+  ///
+  /// 能力吸收自 blankj AndroidUtilCode TimeUtils 并按本库基线重写。
+  static String? formatFitTimeSpan(int millis,
+      {int precision = 5, List<String>? units}) {
+    const defaultUnits = ['天', '小时', '分钟', '秒', '毫秒'];
+    final unitNames = units ?? defaultUnits;
+    if (unitNames.length != 5) {
+      throw ArgumentError.value(units, 'units', '必须为 5 个单位（天/时/分/秒/毫秒）');
+    }
+    if (precision <= 0) return null;
+    if (precision > 5) precision = 5;
+
+    if (millis == 0) return '0${unitNames[precision - 1]}';
+
+    final StringBuffer sb = StringBuffer();
+    if (millis < 0) {
+      sb.write('-');
+      millis = -millis;
+    }
+
+    const unitLen = [86400000, 3600000, 60000, 1000, 1];
+    for (int i = 0; i < precision; i++) {
+      if (millis >= unitLen[i]) {
+        final int mode = millis ~/ unitLen[i];
+        millis -= mode * unitLen[i];
+        sb.write('$mode${unitNames[i]}');
+      }
+    }
+    return sb.toString();
+  }
+
   /// get WeekDay.
   /// dateTime
   /// isUtc
@@ -188,6 +373,12 @@ class DateTimeUtils {
     final DateTime dateTime = getDateTimeByMs(milliseconds, isUtc: isUtc);
     return getWeekday(dateTime, languageCode: languageCode, short: short);
   }
+
+  /// 是否上午（小时 < 12；12 点整起算下午）。
+  static bool isAm(DateTime dateTime) => dateTime.hour < 12;
+
+  /// 是否下午（小时 >= 12；与 [isAm] 互补，即 `!isAm(dateTime)`）。
+  static bool isPm(DateTime dateTime) => dateTime.hour >= 12;
 
   /// get day of year.
   /// 在今年的第几天.
@@ -740,6 +931,84 @@ class DateTimeUtils {
       return cutoffToday;
     }
     return previousDay(cutoffToday);
+  }
+
+  /// 生肖表：从「猴」起按 `年份 % 12` 索引（`year % 12 == 0` 为猴年，如 1908 / 2016）。
+  static const List<String> _chineseZodiac = [
+    '猴',
+    '鸡',
+    '狗',
+    '猪',
+    '鼠',
+    '牛',
+    '虎',
+    '兔',
+    '龙',
+    '蛇',
+    '马',
+    '羊',
+  ];
+
+  /// 星座边界日：各月切换到当月星座的最小日（1 月 20 日起为水瓶座）。
+  static const List<int> _zodiacFlag = [
+    20,
+    19,
+    21,
+    21,
+    21,
+    22,
+    23,
+    23,
+    23,
+    24,
+    23,
+    22,
+  ];
+
+  /// 星座表：与 [_zodiacFlag] 同序（1 月起）。
+  static const List<String> _zodiac = [
+    '水瓶座',
+    '双鱼座',
+    '白羊座',
+    '金牛座',
+    '双子座',
+    '巨蟹座',
+    '狮子座',
+    '处女座',
+    '天秤座',
+    '天蝎座',
+    '射手座',
+    '摩羯座',
+  ];
+
+  /// 生肖：按公历年粗判（`年份 % 12`，从「猴」起）。
+  ///
+  /// 不做立春节气切换（与 blankj 同口径）——1 月出生的农历「属相未换」
+  /// 场景不在此工具的判定范围内。
+  static String getChineseZodiac(DateTime dateTime) =>
+      getChineseZodiacByYear(dateTime.year);
+
+  /// 生肖：按公历年份 [year] 粗判（`year % 12`，从「猴」起）。
+  ///
+  /// Java 的 `%` 对负年份会得负下标（越界抛错），Dart 的 `%` 结果恒非负，
+  /// 故此处无需对负年份做取正处理。
+  static String getChineseZodiacByYear(int year) => _chineseZodiac[year % 12];
+
+  /// 星座：按 [dateTime] 的月日判定（公历）。
+  static String getZodiac(DateTime dateTime) =>
+      getZodiacByMonthDay(dateTime.month, dateTime.day);
+
+  /// 星座：按公历 [month] 月 [day] 日判定。
+  ///
+  /// [month] 须在 1-12、[day] 须在 1-31，否则抛 [ArgumentError]
+  /// （对齐 [getBusinessDate] 的显式抛错风格）。
+  static String getZodiacByMonthDay(int month, int day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      throw ArgumentError.value(
+          'month=$month, day=$day', 'month/day', 'month 须 1-12，day 须 1-31');
+    }
+    return _zodiac[
+        day >= _zodiacFlag[month - 1] ? month - 1 : (month + 10) % 12];
   }
 
   /// Returns same date in the next year.
