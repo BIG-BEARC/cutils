@@ -2,7 +2,7 @@
 
 本文件记录 `cutils` 的发布变更。
 
-## 0.6.0（未发布）— 吸收 TimeUtils 四件能力（时长拆解 / 模式解析 / 上下午 / 生肖星座）＋ DebounceUtils 防抖节流 ＋ 全工程评审批 1 修复
+## 0.6.0 — 吸收 TimeUtils 四件能力（时长拆解 / 模式解析 / 上下午 / 生肖星座）＋ DebounceUtils 防抖节流 ＋ 全工程评审批 1 修复
 
 * feat: `DebounceUtils` 防抖节流工具（顶层单例 `debounceUtil`，实例类可自建
   作用域）——`canRun` 防连点门（throttle 前沿：首调放行并锁冷却窗，窗口内

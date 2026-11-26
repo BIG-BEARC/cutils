@@ -1,0 +1,3 @@
+# 发布 pub 包时排除的仓库内部内容（pub 打包 honour 此文件，Dart >= 3.6）
+docs/
+.claude/

@@ -1,6 +1,6 @@
 name: cutils
-description: "Flutter Utils."
-version: 0.5.0
+description: "Flutter utility kit: money math, bytes, datetime, debounce, regex, crypto, storage, network and a log collector with optional viewer UI."
+version: 0.6.0
 homepage: https://github.com/BIG-BEARC/cutils
 repository: https://github.com/BIG-BEARC/cutils
 environment:
