@@ -2,6 +2,51 @@
 
 本文件记录 `cutils` 的发布变更。
 
+## 0.6.0（未发布）— 吸收 TimeUtils 四件能力（时长拆解 / 模式解析 / 上下午 / 生肖星座）＋ DebounceUtils 防抖节流 ＋ 全工程评审批 1 修复
+
+* feat: `DebounceUtils` 防抖节流工具（顶层单例 `debounceUtil`，实例类可自建
+  作用域）——`canRun` 防连点门（throttle 前沿：首调放行并锁冷却窗，窗口内
+  同 key 拒绝，默认 1000ms 对齐 Blankj DebouncingUtils）＋ `debounce` 输入
+  防抖（尾沿：静默满时长执行最后一次回调，默认 500ms）＋ `cancel`（单 key
+  双清）＋ `clear`（全清，测试隔离用）。Timer-map 实现（零第三方依赖，仅
+  dart:async；key trim 后为空 / duration 为负抛 ArgumentError；key 为全局
+  命名空间，取名建议带场景前缀防互斥）。方案与评审记录见
+  `docs/superpowers/specs/2026-11-25-debounce-utils-design.md`。
+* feat: `DateTimeUtils.formatFitTimeSpan` —— 时长精度拆解（天/时/分/秒/毫秒，
+  precision 截断与 clamp、零值单位跳过、负数前缀、自定义 units，
+  长度非 5 抛 ArgumentError）
+* feat: `DateTimeUtils.getDateTime` / `getDateMsByTimeStr` 新增可选 `format`
+  参数 —— 按 `formatDate` 同款 token 集手写解析（字面量精确匹配、显式范围
+  校验防 DateTime 静默归一化、`yy` 锚定 2000+、缺省字段 1970）；无参调用
+  行为零变化
+* feat: `DateTimeUtils.isAm` / `isPm`
+* feat: `DateTimeUtils.getChineseZodiac(ByYear)` / `getZodiac(ByMonthDay)`
+  —— 公历年粗判口径（不做立春节气）
+* feat: `RegexUtils.isMobileExact` 新增可选 `newSegments` 参数 —— 静态正则
+  未命中时按业务传入的新号段动态校验（11 位纯数字前提保留）
+* feat: `RegexUtils.getMatches` —— 返回正则在输入中的全部匹配项列表
+* fix: `LogStorage` 失败路径加固 —— 存储失败与轮转失败日志由 `debugPrint`
+  改 `dart:developer` log（切断「存储失败 → debugPrint 被拦截器回收 → 再
+  存储失败」的内存回环）；轮转时坏 sink 先置空再 flush/close（防日志写进
+  已关闭 sink）、旧文件单条删除失败不阻断轮转、新文件簿记必达
+* fix: `getAllLogs` / `exportLogs` 内存与文件结果重复 —— `LogEntry` 新增
+  `seq` 自增序号（collector 入队时分配，微秒时间戳基址防跨会话撞号），
+  合并时按序号去重；旧版本落盘条目（无 seq）不参与去重、照常保留
+* fix: `ExceptionInterceptor` 的 `PlatformDispatcher.onError` 处理器先转发
+  给宿主已注册的处理器再采集，返回值取原处理器结果（原先恒返回 true 会
+  吃掉宿主判定）；未注册时保持返回 true
+* fix: `LogCollector.initialize` 失败回滚 —— 存储/拦截器启动抛错时停掉已
+  启动拦截器、移除本次新增的输出器与拦截器、还原 config/storage 后 rethrow，
+  不再遗留「半初始化」状态（重试不再重复注册）
+* fix: `DateTimeUtils.getBusinessDate` UTC 输入按本地时区折算后再比对日切线
+  （日切线是本地墙钟语义；未提供 cutoffTime 时行为不变）
+* fix: `UuidUtils.generateV5` 缓存键改 `namespace|name` 复合键（原先只按
+  name 缓存，不同命名空间同名请求会串台返回错误 UUID）；缓存上限 1024、
+  超出逐出最旧
+* fix: `KeyboardUtils.analysisKeyEvent` 小键盘识别 —— numpad0-9 / 运算键
+  的 keyId 在高位区（>255），原先被高位过滤直接返回空串；现高位分支先做
+  小键盘解析（character → 物理键映射）再放弃
+
 ## 0.5.0 — 日志查看器（悬浮球 + 面板）
 
 * feat: 日志查看器（悬浮球 + 面板）——新增 view/ 系列与 RouteLogObserver，
