@@ -41,4 +41,13 @@ void main() {
     expect(LogViewerEntryTile, isNotNull);
     expect(LogViewerTheme, isNotNull);
   });
+
+  test('barrel 导出防抖节流（debounceUtil 族锚）', () {
+    expect(DebounceUtils, isNotNull);
+    expect(debounceUtil, isNotNull);
+    expect(debounceUtil.canRun, isNotNull);
+    expect(debounceUtil.debounce, isNotNull);
+    expect(debounceUtil.cancel, isNotNull);
+    expect(debounceUtil.clear, isNotNull);
+  });
 }

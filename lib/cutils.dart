@@ -19,6 +19,7 @@ export 'datetime/date_utils.dart';
 export 'datetime/data_formats.dart';
 export 'datetime/timeline_util.dart';
 export 'datetime/timer_util.dart';
+export 'datetime/debounce_utils.dart';
 // 正则 / JSON / 加解密
 export 'regex/regex_utils.dart';
 export 'regex/regex_constants.dart';

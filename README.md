@@ -53,7 +53,7 @@ final ok = 'a@b.com'.isEmail; // → true
 |---|---|---|
 | 数值 / 金额 | [`num/`](lib/num) | `money_utils`、`money_unit`、`num_utils`，基于 `decimal` 高精度计算 |
 | 类型扩展 | [`ext/`](lib/ext) | `string_ext`、`int_ext`、`double_ext`、`bool_ext`、`object_ext`、`widget_ext`（`ext_fun.dart` 是 barrel） |
-| 日期时间 | [`datetime/`](lib/datetime) | `DateTimeUtils`、`timeline_util`、`timer_util` 及 zh/en 本地化信息 |
+| 日期时间 | [`datetime/`](lib/datetime) | `DateTimeUtils`、`timeline_util`、`timer_util` 及 zh/en 本地化信息；防抖节流（debounce/throttle）见 `debounce_utils` |
 | 正则 | [`regex/`](lib/regex) | `RegexUtils` + `regex_constants` |
 | JSON | [`json/`](lib/json) | `JsonUtils` 编解码 / 美化 |
 | 加解密 | [`crypto/`](lib/crypto) | `CryptoUtils`（`crypto` 包；md5 / hmac / base64 / xor） |
@@ -82,6 +82,8 @@ cutils 按工具是否有状态选择不同 API 形态：
   - `logCollector` —— 日志收集子系统
   - `eventBus` —— 事件总线
   - `netUtil` —— 网络在线判断
+  - `debounceUtil` —— 防抖节流（`canRun` 防连点 / `debounce` 输入防抖；
+    key 为全局命名空间，取名建议带场景前缀防互斥，如 `'login-submit'`）
   - `deviceInfo` / `packageInfoUtil` —— 设备 / 包信息
   - `logger` —— 控制台日志
 
