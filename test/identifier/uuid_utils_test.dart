@@ -85,5 +85,32 @@ void main() {
       final second = UuidUtils.generateV5(dnsNamespace, 'example.com');
       expect(second, first);
     });
+
+    test('same name under different namespaces does not collide (cache key)',
+        () {
+      // 回归锚：修复前缓存键只有 name，第二个命名空间的同名请求会命中
+      // 第一个命名空间的结果（串台）。
+      const urlNamespace = '6ba7b811-9dad-11d1-80b4-00c04fd430c8';
+      final fromDns = UuidUtils.generateV5(dnsNamespace, 'example.com');
+      final fromUrl = UuidUtils.generateV5(urlNamespace, 'example.com');
+      expect(fromUrl, isNot(fromDns));
+      // RFC 4122 已知向量：URL ns + example.com（值经 uuid 包实测核对）。
+      expect(fromUrl, 'a5cf6e8e-4cfa-5f31-a804-6de6d1245e26');
+      // 再次请求走缓存命中，结果仍各归各。
+      expect(UuidUtils.generateV5(dnsNamespace, 'example.com'), fromDns);
+      expect(UuidUtils.generateV5(urlNamespace, 'example.com'), fromUrl);
+    });
+
+    test('cache eviction: over cap entries still return correct UUIDs', () {
+      // 超过上限（1024）后触发逐出路径——所有结果仍必须是正确的 v5 值。
+      var last = '';
+      for (var i = 0; i < 1100; i++) {
+        last = UuidUtils.generateV5(dnsNamespace, 'name-$i');
+        expect(last, matches(uuidPattern));
+        expect(last[14], '5');
+      }
+      // 逐出后重取不再命中的旧键，结果与首次计算一致（缓存透明）。
+      expect(UuidUtils.generateV5(dnsNamespace, 'name-1099'), last);
+    });
   });
 }

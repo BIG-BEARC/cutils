@@ -129,6 +129,12 @@ class ExceptionInterceptor extends LogInterceptor {
 
     // Dart异常处理
     PlatformDispatcher.instance.onError = (error, stack) {
+      // 先转发给前一个处理器（镜像上方 FlutterError 分支的先转发后采集），
+      // 返回值取原处理器的结果；未注册时视为已处理（保持既有默认 true）。
+      // 若恒返回 true，会吃掉宿主 App 已注册处理器的判定结果。
+      final bool handled = _previousPlatformOnError?.call(error, stack) ?? true;
+
+      // 收集异常日志
       collect(LogEntry(
         level: LogLevel.fatal,
         message: error.toString(),
@@ -137,7 +143,7 @@ class ExceptionInterceptor extends LogInterceptor {
         stackTrace: stack,
         error: error,
       ));
-      return true; // 返回true表示已处理
+      return handled;
     };
   }
 

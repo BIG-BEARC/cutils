@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 // Flutter imports:
@@ -165,22 +166,36 @@ class LogStorage {
         _currentFileSize += utf8.encode(line).length;
       }
     } catch (e) {
-      // 存储失败，记录到控制台
-      debugPrint('LogStorage: Failed to store log: $e');
+      // 存储失败：走 developer.log 而非 debugPrint——debugPrint 会被
+      // DebugPrintInterceptor 拦回采集管线，存储失败 → 打日志 → 再存储失败的
+      // 回环会刷爆内存与队列。
+      developer.log('LogStorage: Failed to store log: $e', name: 'cutils.log');
     }
   }
 
   /// 轮转日志文件
+  ///
+  /// 失败路径纪律（对齐 [FileLogOutput] 轮转的先置空处理）：坏 sink 先置空
+  /// 再 flush/close，避免 flush/close 抛错后 [_openSink] 因非空短路、日志
+  /// 永远写进已关闭的 sink；末尾的新文件簿记必须执行，否则轮转半途失败后
+  /// 所有后续写入都卡在旧文件状态。
   Future<void> _rotateLogFile() async {
     final dir = _storageDir;
     if (dir == null) {
       return;
     }
 
-    // 先 flush + close 旧 sink，确保缓冲数据落盘再 rename。
-    await _fileSink?.flush();
-    await _fileSink?.close();
+    // 先置空再 flush + close 旧 sink，确保缓冲数据落盘再 rename；坏 sink
+    // 直接丢弃（对齐 log_output.dart 同款处理）。
+    final oldSink = _fileSink;
     _fileSink = null;
+    try {
+      await oldSink?.flush();
+      await oldSink?.close();
+    } catch (e) {
+      developer.log('LogStorage: Failed to close old sink: $e',
+          name: 'cutils.log');
+    }
 
     // 将当前文件重命名为归档文件（带时间戳后缀），确保新文件路径与之不同。
     // 否则按日期命名的"新"文件会与旧文件路径相同，轮转变为空操作，旧文件
@@ -192,25 +207,32 @@ class LogStorage {
       try {
         await currentFile.rename(archivePath);
       } catch (e) {
-        debugPrint('LogStorage: Failed to archive log: $e');
+        developer.log('LogStorage: Failed to archive log: $e',
+            name: 'cutils.log');
       }
     }
 
     // 获取所有日志文件
     final logFiles = await _getLogFiles();
 
-    // 删除超出数量限制的文件
+    // 删除超出数量限制的文件（单条删除失败不阻断轮转与其余清理）
     if (logFiles.length >= config.maxFileCount) {
       logFiles
           .sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
       final filesToDelete =
           logFiles.take(logFiles.length - config.maxFileCount + 1);
       for (final file in filesToDelete) {
-        await file.delete();
+        try {
+          await file.delete();
+        } catch (e) {
+          developer.log('LogStorage: Failed to delete old log: $e',
+              name: 'cutils.log');
+        }
       }
     }
 
-    // 创建新的日志文件
+    // 创建新的日志文件（簿记必达：即使前序步骤部分失败，后续写入也能
+    // 在新文件上重新开始）
     final fileName = _getLogFileName(DateTime.now());
     _currentLogFile = File(path.join(dir.path, fileName));
     _currentFileSize = 0;
@@ -262,7 +284,16 @@ class LogStorage {
         level: level,
         tag: tag,
       );
-      logs.addAll(fileLogs);
+      // 按序号去重：同一条目会同时存在于内存与文件（先落文件又驻留内存）。
+      // 只对已分配序号（seq > 0）的条目生效；0 为旧版本落盘或手工构造的
+      // 条目，不参与去重、照常保留。
+      final memorySeqs = logs.map((e) => e.seq).where((s) => s > 0).toSet();
+      for (final entry in fileLogs) {
+        if (entry.seq > 0 && memorySeqs.contains(entry.seq)) {
+          continue;
+        }
+        logs.add(entry);
+      }
     }
 
     // 过滤

@@ -29,14 +29,17 @@ class KeyboardUtils {
 
   /// 分析 [KeyEvent] 并返回其产生的字符。
   ///
-  /// 依次按以下顺序判定：先排除 enter/select 等控制键；再取
-  /// [KeyEvent.character]；为空时依据 [HardwareKeyboard.instance.isShiftPressed]
-  ///（按下 Shift 表示大写）从 shift / normal 映射表中取值；最后回退到数字键盘
-  /// 映射表。无法识别时返回空字符串。
+  /// 依次按以下顺序判定：先排除 enter/select 等控制键；高位 keyId（>255，
+  /// 非 Unicode 主键区）中先尝试小键盘解析（character → normal 映射 →
+  /// 数字键盘映射），全落空才返回空串——否则小键盘（numpad0-9 等）会被
+  /// 高位过滤直接吞掉；低位键再取 [KeyEvent.character]；为空时依据
+  /// [HardwareKeyboard.instance.isShiftPressed]（按下 Shift 表示大写）从
+  /// shift / normal 映射表中取值；最后回退到数字键盘映射表。无法识别时
+  /// 返回空字符串。
   ///
   /// 注意：本方法**不**检测 CapsLock 状态，仅检测 Shift。
   static String analysisKeyEvent(KeyEvent event) {
-    // 不能和下面面代码合并，有时会返回两次enter
+    // 不能和下面代码合并，有时会返回两次enter
     if (event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey.keyLabel == LogicalKeyboardKey.select.keyLabel) {
       return '';
@@ -45,7 +48,10 @@ class KeyboardUtils {
         event.logicalKey != LogicalKeyboardKey.enter ||
             event.logicalKey.keyLabel != LogicalKeyboardKey.select.keyLabel;
     if (event.logicalKey.keyId > 255 && isNotEnterOrSelect) {
-      return '';
+      // 高位 keyId（非主键区）大多是不可识别的控制键，直接丢弃；但小键盘
+      // 键（numpad0-9 / +-*/.）keyId 也在高位区，先做小键盘解析再放弃，
+      // 否则纯数字键盘录入（扫码枪 / 收银场景）会全部失声。
+      return _resolveNumpad(event);
     }
     // 1.首先从event.character判断，如果返回空，再从map中取值
     final character = event.character;
@@ -73,6 +79,25 @@ class KeyboardUtils {
     // 2.3 执行以下代码，说明使用event.physicalKey未从map中取到值
     final keyLabel = event.logicalKey.keyLabel;
     final numValue = _numKeyEventMap[keyLabel];
+    if (numValue != null && numValue.isNotEmpty) {
+      return numValue;
+    }
+    return '';
+  }
+
+  /// 高位 keyId 的小键盘解析：character 优先，其次按物理键查 normal 映射
+  /// （numpadAdd/Subtract/Multiply/Divide/Decimal、numpad0-9），最后按
+  /// 逻辑键 label 查数字键盘映射。全落空返回空串。
+  static String _resolveNumpad(KeyEvent event) {
+    final character = event.character;
+    if (character != null && character.isNotEmpty) {
+      return character;
+    }
+    final value = _normalKeyEventMap[event.physicalKey];
+    if (value != null && value.isNotEmpty) {
+      return value;
+    }
+    final numValue = _numKeyEventMap[event.logicalKey.keyLabel];
     if (numValue != null && numValue.isNotEmpty) {
       return numValue;
     }

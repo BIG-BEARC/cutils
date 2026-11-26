@@ -90,6 +90,14 @@ class LogEntry {
   ///   的条目该标志恒为 `false`（若未来做日志回灌 / 重放需注意会重新上控制台）。
   final bool suppressConsole;
 
+  /// 自增序号，由 [LogCollector.collect] 在入队时分配，外部无需设置。
+  ///
+  /// 用于 [LogStorage.getLogs] 合并内存与文件结果时去重：同一条目先落文件、
+  /// 又驻留内存会各出现一次，按 [seq] 命中内存集合的文件条目跳过。
+  /// `0` 表示未分配（旧版本落盘的文件条目、或业务方手工构造的条目），
+  /// 不参与去重、照常保留。跨会话通过微秒时间戳基址避免撞号。
+  int seq;
+
   LogEntry({
     required this.level,
     required this.message,
@@ -101,6 +109,7 @@ class LogEntry {
     Map<String, dynamic>? extra,
     this.threadId,
     this.suppressConsole = false,
+    this.seq = 0,
   })  : extra = extra == null ? null : Map<String, dynamic>.unmodifiable(extra),
         timestamp = timestamp ?? DateTime.now();
 
@@ -141,6 +150,7 @@ class LogEntry {
       'error': error?.toString(),
       'extra': extra,
       'threadId': threadId,
+      'seq': seq,
     };
   }
 
@@ -168,6 +178,8 @@ class LogEntry {
             )
           : null,
       threadId: json['threadId'] as String?,
+      // 旧版本落盘的文件无 seq 字段，读回为 0（不参与去重）。
+      seq: json['seq'] as int? ?? 0,
     );
   }
 }

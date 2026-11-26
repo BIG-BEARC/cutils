@@ -1,6 +1,7 @@
 // Task 4 — 数据装配层：`loadViewerLogs` 拉取 `getAllLogs()`（内存 + 文件
-// 合并，未去重），按稳定键（timestamp|level|tag|message|source，保留首现）
-// 去重，再走时间窗（>= 含边界）与级别阈值（>= 含边界）两级过滤，最后按
+// 合并；0.6.0 起存储层按 LogEntry.seq 去重），按稳定键
+// （timestamp|level|tag|message|source，保留首现）二次去重，再走时间窗
+// （>= 含边界）与级别阈值（>= 含边界）两级过滤，最后按
 // timestamp 升序返回（面板显示时自行倒序）。
 //
 // Strict TDD：本文件先于实现落盘，按简报 Step 2 预期 FAIL（`loadViewerLogs`
@@ -98,10 +99,10 @@ void main() {
 
       await Future<void>.delayed(const Duration(milliseconds: 200));
 
-      // 前置自检：未去重的 getAllLogs 应为内存 3 + 文件 3 = 6，
-      // 证明本用例确实覆盖了「合并重复」路径（否则去重断言会假绿）。
+      // 前置自检：getAllLogs 存储层已按 seq 去重（0.6.0 批1 修复），
+      // 应为 3 而非修复前的内存 3 + 文件 3 = 6。
       final raw = await logCollector.getAllLogs();
-      expect(raw.length, 6, reason: '前置：内存 3 + 文件读回 3，未去重合并');
+      expect(raw.length, 3, reason: '前置：存储层 seq 去重后每条恰好一次');
 
       final logs = await loadViewerLogs();
       expect(logs.length, 3, reason: '同一条日志在内存与文件各一份，须去重');

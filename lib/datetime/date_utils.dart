@@ -694,6 +694,9 @@ class DateTimeUtils {
   /// `0 <= second <= 59`），否则抛 [ArgumentError]——不静默回退原值，
   /// 调用方应 try-catch 或预先校验配置。
   ///
+  /// 提供了 [cutoffTime] 时，[checkoutTime] 若为 UTC 时间会先按本地时区
+  /// 折算（日切线语义是本地墙钟时间）；未提供时原样返回、不做折算。
+  ///
   /// 能力吸收自 saas_pos 收银端营业日归属逻辑并按本库基线重写。
   ///
   /// example:
@@ -709,6 +712,9 @@ class DateTimeUtils {
     String? cutoffTime,
   }) {
     if (cutoffTime == null) return checkoutTime;
+    // UTC 输入按本地时区折算后再比对年月日——日切线语义是"本地墙钟时间"
+    // 的 04:00，直接拿 UTC 的 year/month/day 比对会在时区偏移下归错营业日。
+    final checkout = checkoutTime.toLocal();
     final parts = cutoffTime.split(':');
     if (parts.length != 3) {
       throw ArgumentError.value(
@@ -728,9 +734,9 @@ class DateTimeUtils {
         s > 59) {
       throw ArgumentError.value(cutoffTime, 'cutoffTime', '段值非法');
     }
-    final cutoffToday = DateTime(
-        checkoutTime.year, checkoutTime.month, checkoutTime.day, h, m, s);
-    if (!checkoutTime.isBefore(cutoffToday)) {
+    final cutoffToday =
+        DateTime(checkout.year, checkout.month, checkout.day, h, m, s);
+    if (!checkout.isBefore(cutoffToday)) {
       return cutoffToday;
     }
     return previousDay(cutoffToday);

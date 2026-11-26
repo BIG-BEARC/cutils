@@ -109,4 +109,44 @@ void main() {
       );
     });
   });
+
+  group('B4 UTC 输入按本地时区折算（日切线是本地墙钟语义）', () {
+    test('UTC 输入与等价本地输入归属一致（回归锚：修复前不一致）', () {
+      // 同一时刻的 UTC 表达与本地表达。
+      final localInput = DateTime(2026, 10, 12, 3);
+      final utcInput = localInput.toUtc();
+
+      final fromLocal = DateTimeUtils.getBusinessDate(
+        checkoutTime: localInput,
+        cutoffTime: '04:00:00',
+      );
+      final fromUtc = DateTimeUtils.getBusinessDate(
+        checkoutTime: utcInput,
+        cutoffTime: '04:00:00',
+      );
+      expect(fromUtc, fromLocal);
+    });
+
+    test('UTC 输入归属日凌晨 3 点到前一天（本地视角）', () {
+      // 本地 2026-10-12 03:00（早于 04:00 日切线 → 归前一天）。
+      final got = DateTimeUtils.getBusinessDate(
+        checkoutTime: DateTime(2026, 10, 12, 3).toUtc(),
+        cutoffTime: '04:00:00',
+      );
+      expect(got, DateTime(2026, 10, 11, 4, 0, 0));
+    });
+
+    test('UTC 输入归属晚间 23 点到当天', () {
+      final got = DateTimeUtils.getBusinessDate(
+        checkoutTime: DateTime(2026, 10, 12, 23).toUtc(),
+        cutoffTime: '04:00:00',
+      );
+      expect(got, DateTime(2026, 10, 12, 4, 0, 0));
+    });
+
+    test('未提供截止线时 UTC 原样返回（不做折算）', () {
+      final t = DateTime.utc(2026, 10, 12, 3);
+      expect(DateTimeUtils.getBusinessDate(checkoutTime: t), t);
+    });
+  });
 }

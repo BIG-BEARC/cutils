@@ -1,6 +1,7 @@
 // Dart imports:
 import 'dart:async';
 import 'dart:collection';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 // Flutter imports:
@@ -64,6 +65,10 @@ class LogCollector {
   /// 进行中的初始化 Future，用于消除并发 initialize 的竞态。
   Future<void>? _initFuture;
 
+  /// 条目序号计数器，基址取微秒时间戳——同日重启进程后不会与文件里旧会话
+  /// 的序号撞号（撞号会把新条目当作文件重复而误去重）。
+  int _seqCounter = DateTime.now().microsecondsSinceEpoch;
+
   /// 初始化日志收集器
   /// [config] 日志收集配置
   /// [outputs] 日志输出器列表
@@ -90,6 +95,14 @@ class LogCollector {
     List<LogOutput>? outputs,
     List<LogInterceptor>? interceptors,
   }) async {
+    // 基线快照：任一步抛错时回滚到进入前的状态，避免"半初始化"——
+    // 输出器/拦截器已注册但 _isInitialized 仍为 false，且重试会重复注册。
+    final previousConfig = _config;
+    final previousStorage = _storage;
+    final interceptorBase = _interceptors.length;
+    final outputBase = _outputs.length;
+    final startedInterceptors = <LogInterceptor>[];
+
     try {
       _config = config;
       _storage = LogStorage(config: config);
@@ -107,12 +120,34 @@ class LogCollector {
       // 初始化存储
       await _storage?.initialize();
 
-      // 启动拦截器
+      // 启动拦截器（记录已启动者，失败时逐一 stop 还原全局状态）
       for (final interceptor in _interceptors) {
         await interceptor.start(this);
+        startedInterceptors.add(interceptor);
       }
 
       _isInitialized = true;
+    } catch (e) {
+      // 已启动的拦截器逐一定 stop（各自吞异常，回滚不留新失败源）。
+      for (final interceptor in startedInterceptors) {
+        try {
+          await interceptor.stop();
+        } catch (stopError) {
+          developer.log('LogCollector: Rollback stop error: $stopError',
+              name: 'cutils.log');
+        }
+      }
+      // 本次新增区间整体移除；不调用 dispose——对齐 removeOutput/removeInterceptor
+      // 语义（只摘不释放），调用方修正配置后重试可复用同一批实例。
+      if (_interceptors.length > interceptorBase) {
+        _interceptors.removeRange(interceptorBase, _interceptors.length);
+      }
+      if (_outputs.length > outputBase) {
+        _outputs.removeRange(outputBase, _outputs.length);
+      }
+      _storage = previousStorage;
+      _config = previousConfig;
+      rethrow;
     } finally {
       // 允许 dispose 后再次初始化；若初始化抛错也允许重试。
       _initFuture = null;
@@ -142,6 +177,10 @@ class LogCollector {
     if (_logQueue.length >= config.maxQueueSize) {
       return;
     }
+
+    // 分配自增序号（在入队前分配，被丢弃的条目不消耗序号也无妨——序号
+    // 只需在本会话内唯一即可支撑内存/文件合并去重）。
+    entry.seq = ++_seqCounter;
 
     // 添加到队列
     _logQueue.add(entry);
