@@ -21,10 +21,34 @@ class RegexUtils {
     return matches(RegexConstants.REGEX_MOBILE_SIMPLE, input);
   }
 
+  /// 号段扩展兜底用：11 位纯 ASCII 数字（静态预编译，方法调用免重复构造）。
+  static final RegExp _elevenDigitsRegExp = RegExp(r'^\d{11}$');
+
   /// Return whether input matches regex of exact mobile.
-  /// 精确验证是否是手机号
-  static bool isMobileExact(String input) {
-    return matches(RegexConstants.REGEX_MOBILE_EXACT, input);
+  ///
+  /// When the static exact regex misses and [newSegments] is provided, an
+  /// 11-digit all-ASCII input whose prefix matches any caller-supplied new
+  /// carrier segment passes — the regex can age without waiting for a
+  /// library release. Empty segments are skipped, so a caller typo cannot
+  /// widen the check.
+  /// Note: stricter than the Java original this mechanism was absorbed
+  /// from — `\d` is ASCII-only, so fullwidth digits (`２`) are rejected,
+  /// whereas Java's `Character.isDigit` accepts them.
+  ///
+  /// 精确验证是否是手机号；静态正则未命中时，可传 [newSegments]（新号段
+  /// 前缀列表）兜底：输入为 11 位纯 ASCII 数字（全角数字拒绝）且命中任一
+  /// 非空号段前缀即通过；空串号段会被跳过、不参与匹配。
+  static bool isMobileExact(String input, {List<String>? newSegments}) {
+    if (matches(RegexConstants.REGEX_MOBILE_EXACT, input)) return true;
+    if (newSegments == null) return false;
+    if (input.length != 11 || !_elevenDigitsRegExp.hasMatch(input)) {
+      return false;
+    }
+    for (final String newSegment in newSegments) {
+      if (newSegment.isEmpty) continue;
+      if (input.startsWith(newSegment)) return true;
+    }
+    return false;
   }
 
   /// Return whether input matches regex of telephone number.
@@ -175,6 +199,16 @@ class RegexUtils {
       return false;
     }
     return RegExp(regex).hasMatch(input);
+  }
+
+  /// Return the list of input matches the regex (all non-overlapping
+  /// match strings, i.e. group 0 of each match).
+  /// 返回输入中匹配正则的全部子串列表（非重叠、取整段匹配）。
+  static List<String> getMatches(String regex, String input) {
+    return RegExp(regex)
+        .allMatches(input)
+        .map((Match match) => match.group(0)!)
+        .toList();
   }
 
   /// 判断内容是否符合正则（支持Pattern类型参数）
