@@ -11,7 +11,7 @@
 | 金额 / 高精度计算 | 本表 | `lib/num/`（money_utils / money_unit / num_utils，基于 decimal） |
 | 内置类型扩展 | 本表 | `lib/ext/`（barrel: ext_fun.dart） |
 | 字节 / 协议解析 | 本表 | `lib/byte/`（ByteUtils：可读串/base64/窗口操作；ByteWord/ByteDoubleWord 端序拆装） |
-| 日期时间 | 本表 | `lib/datetime/`（DateTimeUtils / timeline_util / timer_util） |
+| 日期时间 | 本表 | `lib/datetime/`（DateTimeUtils / timeline_util / timer_util / debounce_utils——防抖节流 debounce/throttle） |
 | 正则 | 本表 | `lib/regex/`（SCREAMING_CASE 常量是既有风格，勿改） |
 | JSON 编解码 | 本表 | `lib/json/json_utils.dart` |
 | 加解密 | 本表 | `lib/crypto/crypto_utils.dart`（md5/sha256/hmac/base64/xor） |
@@ -28,8 +28,12 @@
 | 其他 | 查这个索引 |
 |---|---|
 | 日志查看器（悬浮球+面板）设计方案（2026-10-27，状态见文档头） | [docs/superpowers/specs/2026-10-27-log-viewer-design.md](../../docs/superpowers/specs/2026-10-27-log-viewer-design.md) |
+| TimeUtils 四件吸收设计方案（2026-11-25，状态见文档头） | [docs/superpowers/specs/2026-11-25-datetime-absorb-design.md](../../docs/superpowers/specs/2026-11-25-datetime-absorb-design.md) |
+| DebounceUtils 防抖节流方案（2026-11-25，已实施） | [docs/superpowers/specs/2026-11-25-debounce-utils-design.md](../../docs/superpowers/specs/2026-11-25-debounce-utils-design.md) |
 | SDD 执行耗时分析与三档执行方式（2026-10-28，分档策略待裁决） | [docs/分析-2026-10-28-SDD耗时与优化.md](../../docs/分析-2026-10-28-SDD耗时与优化.md) |
 | 平台坑（支持矩阵 / 坑卡检索） | [platform-pitfalls.md](platform-pitfalls.md) |
+| 发布打包面（publish 只认 .pubignore 不认 .gitignore；排除清单与缘由见文件头注释，发版前必跑 dry-run 核包体） | [.pubignore](../../.pubignore) |
+| material.dart deprecation / material_ui 迁移调研（2026-11-27，含 9 文件分类与路线建议） | [docs/调研-2026-11-27-material-ui迁移.md](../../docs/调研-2026-11-27-material-ui迁移.md) |
 | 项目特有代码模式 | [patterns.md](patterns.md) |
 | 同行 / 领域参考系 | [reference-map.md](reference-map.md) |
 | 设计决策历史 | [decisions/](decisions/) |
