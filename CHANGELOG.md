@@ -2,6 +2,23 @@
 
 本文件记录 `cutils` 的发布变更。
 
+## 未发布
+
+* fix: `NetUtils` 穷尽 switch 补 `ConnectivityResult.satellite` 分支
+  （"卫星网络"）——该枚举成员于 connectivity_plus_platform_interface 2.1.0
+  新增，缺失时 pana / 下游 analyze 报 non_exhaustive_switch_statement
+  （pub.dev 0.6.0 评分实证）；同时 pubspec 显式声明
+  `connectivity_plus_platform_interface: ^2.1.0` 锁传递依赖下限（降级解析
+  复现实证：缺声明则下游解析到 2.0.1 即编译错）
+* fix: `SpUtils._put` try 内真正 await 写入——**行为变化**：写入失败现在
+  被捕获并返回 `false`，原先 Future 未 await、异常直接抛给调用方
+* fix: `FileUtils.zipFiles` await `ZipFileEncoder.close()`——**行为变化**：
+  archive 3.6+ 的 close 为异步收尾（中央目录写完 zip 才完整），原先未等待
+  即返回；本条配合 archive 约束下限收紧才成立
+* chore: archive 约束下限 `^3.3.7` → `^3.6.1`（close() 自 3.6 线起返回
+  `Future<void>`，经降级轮实测约束内无兼容写法：void 赋予
+  dynamic / FutureOr 皆报 use_of_void）
+
 ## 0.6.0 — 吸收 TimeUtils 四件能力（时长拆解 / 模式解析 / 上下午 / 生肖星座）＋ DebounceUtils 防抖节流 ＋ 全工程评审批 1 修复
 
 * feat: `DebounceUtils` 防抖节流工具（顶层单例 `debounceUtil`，实例类可自建
