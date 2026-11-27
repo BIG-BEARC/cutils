@@ -2,7 +2,7 @@
 
 本文件记录 `cutils` 的发布变更。
 
-## 未发布
+## 0.6.1 — pana 修复批（satellite 穷尽分支 / await 收尾 / 依赖下限收紧）
 
 * fix: `NetUtils` 穷尽 switch 补 `ConnectivityResult.satellite` 分支
   （"卫星网络"）——该枚举成员于 connectivity_plus_platform_interface 2.1.0
