@@ -1,3 +1,9 @@
 # 发布 pub 包时排除的仓库内部内容（pub 打包 honour 此文件，Dart >= 3.6）
 docs/
 .claude/
+# flutter test 缓存（cache.dill 55 MB——0.6.0/0.6.1 包体 17 MB 的主体）
+build/
+# 内部分发面（gitignore 的内容 publish 不认，须在此重申）
+checklist.md
+checklist.md.crules-base
+进阶/

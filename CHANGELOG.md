@@ -2,6 +2,13 @@
 
 本文件记录 `cutils` 的发布变更。
 
+## 0.6.2 — 打包面修复（.pubignore 排除 build 缓存与内部分发面）
+
+* chore: `.pubignore` 新增 `build/`（flutter test 缓存 dill，未压缩 55 MB
+  ——0.6.0/0.6.1 包体 17 MB 的主体）、`checklist.md`（含 `.crules-base`
+  孪生）与 `进阶/`——内部分发面文档此前随包公开（publish 只 honour
+  `.pubignore`，不认 `.gitignore`）；无代码变化
+
 ## 0.6.1 — pana 修复批（satellite 穷尽分支 / await 收尾 / 依赖下限收紧）
 
 * fix: `NetUtils` 穷尽 switch 补 `ConnectivityResult.satellite` 分支
