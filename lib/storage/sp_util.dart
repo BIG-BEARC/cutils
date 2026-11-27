@@ -180,7 +180,9 @@ class SpUtils {
           )
           .whereType<String>()
           .toList();
-      return _prefs?.setStringList(key, encodedList) ?? false;
+      // 与 _put 同口径：try 内须真正 await（pub.dev 新 SDK 口径报
+      // unawaited-in-try WARNING，0.6.2 评分实证）。
+      return await _prefs?.setStringList(key, encodedList) ?? false;
     } catch (e) {
       logger.e(
           "SpUtils error putObjectList list for key '$key ,list:$list\n error:$e");
