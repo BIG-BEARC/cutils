@@ -50,6 +50,19 @@ void main() {
       expect(n.netType, isNot('未连接'));
     });
 
+    // connectivity_plus_platform_interface 2.1.0 added the `satellite` enum
+    // member; an exhaustive switch missing that branch fails pana/downstream
+    // analyze with non_exhaustive_switch_statement (pub.dev 0.6.0 scoring,
+    // observed 2026-11-26).
+    test(
+        'satellite is connected with its own label (regression: exhaustive switch)',
+        () {
+      final n = NetUtils();
+      n.applyConnectivityResults([ConnectivityResult.satellite]);
+      expect(n.connected, isTrue);
+      expect(n.netType, '卫星网络');
+    });
+
     // Exhaustively cover every ConnectivityResult enum value.
     test('wifi → connected', () {
       final n = NetUtils();

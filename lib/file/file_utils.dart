@@ -1,5 +1,4 @@
 // Dart imports:
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -620,7 +619,9 @@ class FileUtils {
       for (var element in fileList) {
         await encoder.addFile(File(element.path));
       }
-      unawaited(encoder.close());
+      // archive 3.6+ 的 close() 返回 Future<void>，须 await（异步收尾：
+      // 中央目录写完 zip 才完整）。
+      await encoder.close();
       return zipFile;
     }
     return null;

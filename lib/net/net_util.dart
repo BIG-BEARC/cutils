@@ -120,8 +120,9 @@ class NetUtils {
 
   /// 根据 [ConnectivityResult] 设置 `_netType` 文案。
   ///
-  /// 穷尽枚举：wifi/mobile/ethernet/bluetooth/vpn/other 各有文案，仅
-  /// [ConnectivityResult.none] 标为 "未连接"。不再有 default-as-none。
+  /// 穷尽枚举：wifi/mobile/ethernet/bluetooth/vpn/satellite/other 各有文案，
+  /// 仅 [ConnectivityResult.none] 标为 "未连接"。不再有 default-as-none。
+  /// `satellite` 于 connectivity_plus_platform_interface 2.1.0 新增。
   void _getNetType(ConnectivityResult result) {
     switch (result) {
       case ConnectivityResult.wifi:
@@ -138,6 +139,9 @@ class NetUtils {
         break;
       case ConnectivityResult.vpn:
         _netType = 'VPN';
+        break;
+      case ConnectivityResult.satellite:
+        _netType = '卫星网络';
         break;
       case ConnectivityResult.other:
         _netType = '其他网络';

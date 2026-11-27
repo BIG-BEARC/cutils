@@ -14,11 +14,15 @@ dependencies:
   uuid: ^4.5.0
   logger: ^2.6.2 #log 日志
   connectivity_plus: ^6.1.4 # 网络连接库
+  # 显式锁传递依赖下限：net_util 穷尽 switch 使用 ConnectivityResult.satellite，
+  # 该枚举成员于 platform_interface 2.1.0 新增；connectivity_plus 6.1.x 自身
+  # 允许解析到 2.0.1，不声明则下游降级解析报编译错（pub.dev 0.6.0 评分实证）。
+  connectivity_plus_platform_interface: ^2.1.0
   decimal: ^3.0.2 #计算不损失精度库，可以表示一个任意大小且精度完全准确的浮点数。类似BigDecimal
   file: ^7.0.0 #文件系统库
   path: ^1.9.0 #路劲操作库
   path_provider: ^2.1.5 #获取常用文件路径库
-  archive: ^3.3.7 #压缩工具
+  archive: ^3.6.1 #压缩工具（下限取 3.6.1：close() 自该线起返回 Future<void>，约束内无兼容写法——void 赋予 dynamic/FutureOr 皆报 use_of_void，降级轮实测）
   package_info_plus: ^8.3.0 # 包信息
   device_info_plus: ^11.3.0 #设备信息
   event_bus: ^2.0.1 #事件分发库

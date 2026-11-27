@@ -106,10 +106,12 @@ class SpUtils {
     // 仅记录 key，避免把敏感 value（token/PII）打入日志。
     logger.i('_put key:$key');
     try {
-      return _prefs?.setString(key, json.encode(value)) ?? Future.value(false);
+      // try 内须真正 await：pana 口径（unawaited_future_in_try 类诊断）会报
+      // 「Returning a 'Future' without 'await' inside a try block」。
+      return await _prefs?.setString(key, json.encode(value)) ?? false;
     } catch (e) {
       logger.e("SpUtils error _put for key '$key\n error:$e");
-      return Future.value(false);
+      return false;
     }
   }
 
